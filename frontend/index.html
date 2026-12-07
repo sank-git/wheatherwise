@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0B1220" />
+  <title>WeatherWise — Weather Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="WeatherWise home">
+        <span class="brand-mark">☼</span><span>WeatherWise</span>
+      </a>
+      <div class="nav-location"><span class="pin">●</span> Kolkata, IN</div>
+      <button class="mobile-search-button" id="mobileSearchButton" aria-label="Open city search">⌕</button>
+      <form class="search" id="searchForm">
+        <span aria-hidden="true">⌕</span>
+        <input id="citySearch" type="search" placeholder="Search city..." autocomplete="off" aria-label="Search city">
+        <button type="submit" aria-label="Search">↵</button>
+      </form>
+      <nav class="main-nav" aria-label="Main navigation">
+        <a class="nav-link active" href="#home">Home</a>
+        <a class="nav-link" href="#locations">Locations</a>
+        <a class="nav-link" href="#settings">Settings</a>
+      </nav>
+      <button class="icon-button" id="themeToggle" title="Toggle light mode" aria-label="Toggle theme">☾</button>
+      <button class="icon-button notification" aria-label="Notifications">♧<i></i></button>
+      <button class="avatar" aria-label="Profile">S</button>
+    </header>
+
+    <main id="home">
+      <section class="hero panel">
+        <div class="hero-copy">
+          <div class="eyebrow"><span class="live-dot"></span> LIVE WEATHER <span class="eyebrow-divider">·</span> <span class="pin">●</span> Kolkata, West Bengal <span class="muted">· Updated just now</span></div>
+          <div class="temperature-line">
+            <div class="temperature">31<span>°C</span></div>
+            <div class="condition"><h1>Humid and partly cloudy</h1><p>Feels like <strong>35°C</strong> <span>·</span> Dew point 24°C</p></div>
+          </div>
+          <div class="weather-chips">
+            <span class="chip"><b>◉</b> Humidity 78%</span>
+            <span class="chip"><b class="mint">≋</b> Wind 9 km/h SSE</span>
+            <span class="chip"><b class="amber">☼</b> UV Index 7 (High)</span>
+          </div>
+        </div>
+        <div class="hero-art" aria-hidden="true">
+          <div class="sun"></div><div class="cloud cloud-back"></div><div class="cloud cloud-front"></div>
+        </div>
+        <aside class="aqi-card">
+          <div class="aqi-head"><span>▥ &nbsp;Air Quality Index</span><span class="status-pill">UNHEALTHY</span></div>
+          <div class="gauge-wrap">
+            <svg viewBox="0 0 220 130" role="img" aria-label="AQI 142, unhealthy">
+              <path d="M30 112 A80 80 0 0 1 190 112" class="gauge-track" fill="none" stroke-width="17" stroke-linecap="round"/>
+              <path d="M30 112 A80 80 0 0 1 190 112" class="gauge-value" fill="none" stroke-width="17" stroke-linecap="round" pathLength="100" stroke-dasharray="44 100"/>
+            </svg>
+            <div class="gauge-number">142</div><div class="gauge-caption">AQI · PM2.5 PRIORITY</div>
+          </div>
+          <div class="pollutants">
+            <div><small>PM2.5 CONC.</small><strong>54.2 <small>µg/m³</small></strong></div>
+            <div><small>PM10 CONC.</small><strong>96.8 <small>µg/m³</small></strong></div>
+          </div>
+          <p class="aqi-note">Sensitive groups, children, and the elderly should reduce prolonged outdoor exertion.</p>
+        </aside>
+      </section>
+
+      <section class="alert-banner" id="weatherAlert">
+        <div class="alert-icon">⚠</div>
+        <div class="alert-copy"><small>ADVISORY NOTICE</small><p>High humidity and poor air quality today. Consider keeping windows closed and remaining hydrated during midday hours.</p></div>
+        <button class="alert-details" id="alertDetails">View Details</button>
+        <button class="close-alert" id="closeAlert" aria-label="Dismiss alert">×</button>
+      </section>
+
+      <section class="mobile-hourly panel" aria-label="Hourly micro forecast">
+        <div class="mobile-section-title"><h2>◷ Hourly Micro-Forecast</h2><span>NOW – 24 HRS</span></div>
+        <div class="hourly-strip">
+          <article class="hour-card"><small>Now</small><span class="hour-icon">🌤</span><strong>31°</strong><em>♧ 10%</em></article>
+          <article class="hour-card"><small>12 PM</small><span class="hour-icon">☀</span><strong>32°</strong><em>♧ 15%</em></article>
+          <article class="hour-card peak-hour"><small>2 PM</small><span class="peak-tag">PEAK</span><span class="hour-icon">☀</span><strong>34°</strong><em>♧ 10%</em></article>
+          <article class="hour-card"><small>4 PM</small><span class="hour-icon">☀</span><strong>33°</strong><em>♧ 15%</em></article>
+          <article class="hour-card"><small>6 PM</small><span class="hour-icon">🌥</span><strong>30°</strong><em>♧ 10%</em></article>
+        </div>
+      </section>
+
+      <div class="dashboard-grid">
+        <div class="main-column">
+          <section class="panel forecast-panel">
+            <div class="section-heading">
+              <div><h2>Today’s Micro-Forecast</h2><p>Continuous diachronic temperature &amp; condition vectors</p></div>
+              <div class="chart-tabs" role="tablist" aria-label="Forecast metric">
+                <button class="tab active" data-metric="temperature">Temperature</button>
+                <button class="tab" data-metric="rain">Precipitation %</button>
+                <button class="tab" data-metric="wind">Wind Vector</button>
+              </div>
+            </div>
+            <div class="chart-area">
+              <div class="chart-y-labels"><span>36°</span><span>32°</span><span>28°</span><span>24°</span></div>
+              <svg class="forecast-chart" viewBox="0 0 760 205" preserveAspectRatio="none" aria-label="Hourly weather chart">
+                <defs><linearGradient id="lineGradient" x1="0" x2="1"><stop offset="0" stop-color="#2DD4A4"/><stop offset=".55" stop-color="#5AA2FF"/><stop offset="1" stop-color="#FFC857"/></linearGradient></defs>
+                <path class="grid-line" d="M18 30H744 M18 82H744 M18 134H744 M18 186H744"/>
+                <path id="chartLine" class="chart-line" d="M35 164 C100 140 140 118 190 102 S280 72 330 65 S430 48 470 52 S560 50 610 70 S690 125 725 145"/>
+                <g id="chartPoints">
+                  <circle cx="35" cy="164" r="5"/><circle cx="190" cy="102" r="5"/><circle cx="330" cy="65" r="5"/><circle class="peak-dot" cx="470" cy="52" r="6"/><circle cx="610" cy="70" r="5"/><circle cx="725" cy="145" r="5"/>
+                </g>
+                <g class="chart-values"><text x="24" y="145">27°</text><text x="178" y="82">30°</text><text x="318" y="43">33°</text><text x="440" y="28" class="peak-label">34° Peak</text><text x="600" y="49">31°</text><text x="711" y="123">29°</text></g>
+              </svg>
+            </div>
+            <div class="chart-times"><span>6 AM</span><span>9 AM</span><span>12 PM</span><span class="bold">2 PM</span><span>5 PM</span><span>9 PM</span></div>
+            <div class="metric-cards">
+              <div class="metric-card"><span class="metric-icon mint">≋</span><div><small>GUSTS</small><strong>14 km/h</strong></div></div>
+              <div class="metric-card"><span class="metric-icon blue">☁</span><div><small>CLOUD COVER</small><strong>42%</strong></div></div>
+              <div class="metric-card"><span class="metric-icon amber">☼</span><div><small>SUNSET</small><strong>5:48 PM</strong></div></div>
+              <div class="metric-card"><span class="metric-icon mint">♧</span><div><small>PRECIP. CHANCE</small><strong>15%</strong></div></div>
+            </div>
+          </section>
+
+          <section class="panel best-time">
+            <div class="best-icon">◷</div>
+            <div class="best-copy"><div class="eyebrow"><span class="mint-text">OPTIMAL WINDOW</span> <span>Morning Activity Slot</span></div><h2>Best time to go out: 6:00 AM</h2><p>Coolest ambient air (26°C), minimal surface ozone, acceptable AQI (95), and calm road traffic.</p></div>
+            <div class="best-tags"><span>♨ 26°C</span><span>◉ AQI 95</span></div>
+          </section>
+
+          <section class="activity-grid">
+            <article class="panel activity-card">
+              <div class="activity-head"><h3>🏃 Running</h3><span class="rating fair">Fair</span></div>
+              <div class="activity-body"><div><small>FEASIBILITY</small><div class="score amber-text">48<span>/100</span></div><p>High humidity restriction</p></div><div class="score-ring ring-amber"><span>◴</span></div></div>
+              <div class="best-slot">Best Slot <strong>6:00 AM – 7:15 AM</strong></div>
+            </article>
+            <article class="panel activity-card">
+              <div class="activity-head"><h3>🚴 Cycling</h3><span class="rating good">Good</span></div>
+              <div class="activity-body"><div><small>FEASIBILITY</small><div class="score blue-text">72<span>/100</span></div><p>Light breeze &amp; dry paths</p></div><div class="score-ring ring-blue"><span>◷</span></div></div>
+              <div class="best-slot">Best Slot <strong>6:00 AM – 8:00 AM</strong></div>
+            </article>
+            <article class="panel activity-card">
+              <div class="activity-head"><h3>🚶 Walking</h3><span class="rating optimal">Optimal</span></div>
+              <div class="activity-body"><div><small>FEASIBILITY</small><div class="score mint-text">85<span>/100</span></div><p>Excellent early conditions</p></div><div class="score-ring ring-mint"><span>♡</span></div></div>
+              <div class="best-slot">Best Slot <strong>6:00 AM – 8:30 AM</strong></div>
+            </article>
+          </section>
+
+          <section class="panel week-panel">
+            <div class="section-heading"><div><h2>7-Day Synoptic Outlook</h2><p>Extended thermodynamic model &amp; precipitation shifts</p></div><a href="#forecast" class="text-link">Extended 14-day view →</a></div>
+            <div class="week-list" id="weekList">
+              <div class="day-row"><strong>Today</strong><span class="day-condition"><b class="amber-text">☀</b> Humid &amp; Warm</span><span class="rain">♧ 15%</span><span class="low">25°</span><div class="temp-track"><i style="left:30%;width:56%"></i></div><strong class="high">31°</strong></div>
+              <div class="day-row"><strong>Tue, Oct 28</strong><span class="day-condition"><b class="amber-text">☀</b> Clear Skies</span><span class="rain">♧ 5%</span><span class="low">26°</span><div class="temp-track"><i style="left:36%;width:52%"></i></div><strong class="high">32°</strong></div>
+              <div class="day-row"><strong>Wed, Oct 29</strong><span class="day-condition"><b class="blue-text">☂</b> Isolated Showers</span><span class="rain">♧ 65%</span><span class="low">24°</span><div class="temp-track"><i class="cool" style="left:24%;width:48%"></i></div><strong class="high">30°</strong></div>
+              <div class="day-row"><strong>Thu, Oct 30</strong><span class="day-condition"><b class="mint-text">♧</b> Afternoon Storm</span><span class="rain">♧ 80%</span><span class="low">23°</span><div class="temp-track"><i class="cool" style="left:18%;width:48%"></i></div><strong class="high">28°</strong></div>
+              <div class="day-row"><strong>Fri, Oct 31</strong><span class="day-condition"><b class="amber-text">☀</b> Scattered Clouds</span><span class="rain">♧ 20%</span><span class="low">24°</span><div class="temp-track"><i style="left:24%;width:53%"></i></div><strong class="high">29°</strong></div>
+              <div class="day-row"><strong>Sat, Nov 01</strong><span class="day-condition"><b class="amber-text">☀</b> Sunny &amp; Mild</span><span class="rain">♧ 0%</span><span class="low">23°</span><div class="temp-track"><i class="cool" style="left:18%;width:54%"></i></div><strong class="high">30°</strong></div>
+              <div class="day-row"><strong>Sun, Nov 02</strong><span class="day-condition"><b class="amber-text">☼</b> Clear &amp; Fresh</span><span class="rain">♧ 0%</span><span class="low">22°</span><div class="temp-track"><i class="cool" style="left:12%;width:52%"></i></div><strong class="high">29°</strong></div>
+            </div>
+          </section>
+        </div>
+
+        <aside class="side-column">
+          <section class="panel wear-panel">
+            <div class="section-heading"><h2>♧ What to Wear</h2><span class="today-pill">Today</span></div>
+            <article class="tip-card"><span class="tip-icon mint-bg">♧</span><div><h3>Breathable Attire</h3><p>Light &amp; loose cotton or linen fabrics recommended due to high 78% relative humidity.</p></div></article>
+            <article class="tip-card"><span class="tip-icon blue-bg">♜</span><div><h3>Carry Umbrella</h3><p>Keep a compact umbrella handy for isolated late-afternoon precipitation pockets.</p></div></article>
+            <article class="tip-card"><span class="tip-icon amber-bg">▣</span><div><h3>Hydration Alert</h3><p>Stay well hydrated; UV index reaches 7 (High) around midday hours. Wear sunglasses.</p></div></article>
+          </section>
+          <section class="panel map-panel" id="locations">
+            <div class="section-heading"><h2>◎ Doppler Radar Live</h2><span class="live-pill"><i></i> LIVE SCAN</span></div>
+            <div id="weatherMap" class="map-frame" aria-label="Map centered on Kolkata">
+              <div class="map-placeholder"><span>◎</span><b>Kolkata</b><small>Loading map…</small></div>
+            </div>
+            <div class="map-meta"><span>22.5726° N, 88.3639° E</span><strong>Alipore Station #42809</strong></div>
+          </section>
+        </aside>
+      </div>
+    </main>
+
+    <footer><span>☁ &nbsp;Weather data provided by <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo.com</a></span><span>© 2025 WeatherWise Inc. &nbsp;&nbsp; <a href="#privacy">Privacy</a> &nbsp;&nbsp; <a href="#terms">Terms</a></span></footer>
+  </div>
+
+  <nav class="mobile-bottom-nav" aria-label="Mobile navigation">
+    <a class="bottom-nav-item selected" href="#home"><span>☼</span><small>Home</small></a>
+    <a class="bottom-nav-item" href="#locations"><span>♧</span><small>Locations</small></a>
+    <a class="bottom-nav-item" href="#settings"><span>☷</span><small>Settings</small></a>
+  </nav>
+  <button class="ai-button" id="aiButton" aria-label="Open WeatherWise AI assistant">✦</button>
+  <div class="toast" id="toast" role="status"></div>
+  <div class="chat-panel" id="chatPanel" aria-hidden="true">
+    <div class="chat-head"><div><strong>WeatherWise AI</strong><small>Your weather companion</small></div><button id="closeChat" aria-label="Close chat">×</button></div>
+    <div class="chat-message">Hi! I can help you plan your day around Kolkata’s weather. ☀️</div>
+    <form id="chatForm"><input id="chatInput" placeholder="Ask about today's weather…" aria-label="Message"><button>➤</button></form>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+  <script src="script.js"></script>
+</body>
+</html>
