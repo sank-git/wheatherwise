@@ -10,22 +10,45 @@ app.use(cors());
 // Serve the frontend (../frontend) so the whole site runs from one address
 app.use(express.static(path.join(__dirname, "..", "frontend")));
 
-// Helper: fetch JSON and fail clearly if something goes wrong
-async function getJSON(url) {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`Request failed (${res.status}): ${url}`);
-  return res.json();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// Fetch JSON with retries (handles rate limits / temporary network problems)
+async function getJSON(url, attempts = 3) {
+  let lastErr;
+  for (let i = 0; i < attempts; i++) {
+    try {
+      const res = await fetch(url, { headers: { "User-Agent": "WeatherWise/1.0" } });
+      if (res.ok) return await res.json();
+      lastErr = new Error(`Open-Meteo responded with status ${res.status}`);
+      // Only retry on rate limit or server errors
+      if (res.status !== 429 && res.status < 500) break;
+    } catch (err) {
+      lastErr = new Error(`Network error: ${err.cause?.code || err.message}`);
+    }
+    await sleep(700 * (i + 1));
+  }
+  throw lastErr;
 }
+
+// Simple in-memory cache: same city is reused for 10 minutes
+const CACHE_MS = 10 * 60 * 1000;
+const cache = new Map();
 
 // Health check
 app.get("/api/health", (req, res) => {
-  res.json({ status: "WeatherWise backend running" });
+  res.json({ status: "WeatherWise backend running", node: process.version });
 });
 
 // Main endpoint: /api/weather?city=Kolkata
 app.get("/api/weather", async (req, res) => {
   try {
     const city = (req.query.city || "Kolkata").trim();
+    const key = city.toLowerCase();
+
+    const hit = cache.get(key);
+    if (hit && Date.now() - hit.time < CACHE_MS) {
+      return res.json(hit.data);
+    }
 
     // 1. City name -> coordinates
     const geo = await getJSON(
@@ -36,7 +59,7 @@ app.get("/api/weather", async (req, res) => {
     }
     const { name, admin1, country_code, latitude, longitude } = geo.results[0];
 
-    // 2. Weather + air quality (fetched at the same time)
+    // 2. Weather + air quality
     const weatherUrl =
       `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}` +
       `&current=temperature_2m,relative_humidity_2m,apparent_temperature,dew_point_2m,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,wind_gusts_10m` +
@@ -50,21 +73,26 @@ app.get("/api/weather", async (req, res) => {
 
     const [weather, air] = await Promise.all([getJSON(weatherUrl), getJSON(airUrl)]);
 
-    // 3. Send everything back to the frontend
-    res.json({
+    const data = {
       location: { name, region: admin1, country: country_code, latitude, longitude },
       current: weather.current,
       hourly: weather.hourly,
       daily: weather.daily,
       air: air.current,
       airHourly: air.hourly,
-    });
+    };
+
+    cache.set(key, { time: Date.now(), data });
+    res.json(data);
   } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Something went wrong fetching weather data" });
+    console.error("Weather error:", err.message);
+    res.status(500).json({
+      error: "Something went wrong fetching weather data",
+      detail: err.message,
+    });
   }
 });
 
 app.listen(PORT, () => {
-  console.log(`Server running on http://localhost:${PORT}`);
+  console.log(`Server running on port ${PORT} (Node ${process.version})`);
 });
