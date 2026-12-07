@@ -587,23 +587,81 @@ function render(data) {
   renderMap(data);
 }
 
+/* Fallback: ask Open-Meteo straight from the browser (used if the backend is rate-limited) */
+async function omJSON(url) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Open-Meteo responded with status ${res.status}`);
+  return res.json();
+}
+
+async function fetchDirect(city) {
+  const geo = await omJSON(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1`);
+  if (!geo.results || geo.results.length === 0) {
+    const e = new Error(`City "${city}" not found`);
+    e.notFound = true;
+    throw e;
+  }
+  const { name, admin1, country_code, latitude, longitude } = geo.results[0];
+
+  const weatherUrl =
+    `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}` +
+    `&current=temperature_2m,relative_humidity_2m,apparent_temperature,dew_point_2m,weather_code,cloud_cover,wind_speed_10m,wind_direction_10m,wind_gusts_10m` +
+    `&hourly=temperature_2m,relative_humidity_2m,precipitation_probability,weather_code,wind_speed_10m,uv_index` +
+    `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunset,uv_index_max` +
+    `&timezone=auto&forecast_days=7`;
+  const airUrl =
+    `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${latitude}&longitude=${longitude}` +
+    `&current=us_aqi,pm10,pm2_5&hourly=us_aqi&timezone=auto&forecast_days=7`;
+
+  const [weather, air] = await Promise.all([
+    omJSON(weatherUrl),
+    omJSON(airUrl).catch(() => null), // air quality is optional
+  ]);
+
+  return {
+    location: { name, region: admin1, country: country_code, latitude, longitude },
+    current: weather.current,
+    hourly: weather.hourly,
+    daily: weather.daily,
+    air: air ? air.current : null,
+    airHourly: air ? air.hourly : null,
+  };
+}
+
 let loading = false;
 async function loadCity(city) {
   if (loading) return;
   loading = true;
   document.body.style.cursor = "progress";
   try {
-    const res = await fetch(`${API_BASE}/api/weather?city=${encodeURIComponent(city)}`);
-    const json = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      toast(json.error || "Could not load weather data.");
-      return;
+    let json = null;
+
+    // 1. Try our own backend first
+    try {
+      const res = await fetch(`${API_BASE}/api/weather?city=${encodeURIComponent(city)}`);
+      const body = await res.json().catch(() => ({}));
+      if (res.ok) json = body;
+      else if (res.status === 404) {
+        toast(body.error || "City not found.");
+        return;
+      }
+    } catch (err) {
+      console.warn("Backend unavailable, using direct fallback:", err);
     }
+
+    // 2. Fallback: browser asks Open-Meteo directly
+    if (!json) {
+      try {
+        json = await fetchDirect(city);
+      } catch (err) {
+        console.error(err);
+        toast(err.notFound ? err.message : "Could not load weather data. Please try again in a moment.");
+        return;
+      }
+    }
+
     render(json);
     store.set("ww-city", city);
-  } catch (err) {
-    console.error(err);
-    toast("Can't reach the backend. Is the server running?");
   } finally {
     loading = false;
     document.body.style.cursor = "";
