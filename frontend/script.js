@@ -265,6 +265,7 @@ function renderHero(ctx, data) {
   if (pol[0]) pol[0].innerHTML = `${val(air?.pm2_5)} <small>µg/m³</small>`;
   if (pol[1]) pol[1].innerHTML = `${val(air?.pm10)} <small>µg/m³</small>`;
   $(".aqi-note").textContent = info.note;
+  $(".aqi-note").dataset.aqi = aqi == null ? "AQI unavailable" : `AQI ${round(aqi)} · ${info.label.charAt(0) + info.label.slice(1).toLowerCase()}`;
 }
 
 function renderAlert(ctx) {
@@ -515,16 +516,17 @@ function renderTips(ctx) {
 
 /* ----- map ----- */
 let map, marker, tileLayer, radarAdded = false;
-const TILE_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/">CARTO</a>';
+const TILE_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 
 function setTiles() {
   if (!map) return;
   const light = document.body.classList.contains("light-theme");
   if (tileLayer) map.removeLayer(tileLayer);
-  tileLayer = L.tileLayer(
-    `https://{s}.basemaps.cartocdn.com/${light ? "light_all" : "dark_all"}/{z}/{x}/{y}{r}.png`,
-    { attribution: TILE_ATTR, subdomains: "abcd", maxZoom: 18 }
-  ).addTo(map);
+  tileLayer = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    attribution: "&copy; OpenStreetMap contributors",
+    maxZoom: 18,
+    className: light ? "" : "dark-tiles",
+  }).addTo(map);
   tileLayer.bringToBack();
 }
 
@@ -535,7 +537,7 @@ async function addRadar() {
     const res = await fetch("https://api.rainviewer.com/public/weather-maps.json");
     const j = await res.json();
     const frame = j.radar.past[j.radar.past.length - 1];
-    L.tileLayer(`${j.host}${frame.path}/256/{z}/{x}/{y}/2/1_1.png`, { opacity: 0.6, zIndex: 5 }).addTo(map);
+        L.tileLayer(`${j.host}${frame.path}/256/{z}/{x}/{y}/2/1_1.png`, { opacity: 0.6, zIndex: 5, maxNativeZoom: 7, attribution: '<a href="https://www.rainviewer.com/" target="_blank" rel="noreferrer">RainViewer</a>'  }).addTo(map);
   } catch {
     /* radar is optional — ignore if unavailable */
   }
@@ -549,22 +551,33 @@ function renderMap(data) {
     const ew = lon >= 0 ? "E" : "W";
     meta.innerHTML = `<span>${Math.abs(lat).toFixed(4)}° ${ns}, ${Math.abs(lon).toFixed(4)}° ${ew}</span><strong>${esc(name)}${region ? ", " + esc(region) : ""}</strong>`;
   }
-  if (typeof L === "undefined") return;
+    const el = $("#weatherMap");
+  const showMapError = (msg) => {
+    el.innerHTML = `<div class="map-placeholder"><span>◎</span><b>${esc(name)}</b><small>${msg}</small></div>`;
+  };
 
-  const el = $("#weatherMap");
-  if (!map) {
-    el.innerHTML = "";
-    map = L.map(el, { scrollWheelZoom: false }).setView([lat, lon], 8);
-    setTiles();
-    marker = L.circleMarker([lat, lon], { radius: 8, color: "#2dd4a4", fillColor: "#2dd4a4", fillOpacity: 0.8 }).addTo(map);
-    addRadar();
-  } else {
-    map.setView([lat, lon], 8);
-    marker.setLatLng([lat, lon]);
+  if (typeof L === "undefined") {
+    showMapError("Map library failed to load. Check your connection or ad-blocker.");
+    return;
   }
-  setTimeout(() => map.invalidateSize(), 250);
-}
 
+  try {
+    if (!map) {
+      el.innerHTML = "";
+      map = L.map(el, { scrollWheelZoom: false }).setView([lat, lon], 8);
+      setTiles();
+      marker = L.circleMarker([lat, lon], { radius: 8, color: "#2dd4a4", fillColor: "#2dd4a4", fillOpacity: 0.8 }).addTo(map);
+      addRadar();
+    } else {
+      map.setView([lat, lon], 8);
+      marker.setLatLng([lat, lon]);
+    }
+    setTimeout(() => map.invalidateSize(), 250);
+  } catch (err) {
+    console.error("Map error:", err);
+    showMapError("Map couldn't start. See the browser console for details.");
+  }
+}
 /* ============================================================
    Main render + data loading
    ============================================================ */
@@ -594,14 +607,23 @@ async function omJSON(url) {
   return res.json();
 }
 
-async function fetchDirect(city) {
-  const geo = await omJSON(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1`);
-  if (!geo.results || geo.results.length === 0) {
-    const e = new Error(`City "${city}" not found`);
-    e.notFound = true;
-    throw e;
+async function fetchDirect(city, coords) {
+  let name, admin1, country_code, latitude, longitude;
+  if (coords) {
+    // live location: coordinates are already known, no city lookup needed
+    ({ latitude, longitude } = coords);
+    name = coords.name;
+    admin1 = coords.region;
+    country_code = coords.country;
+  } else {
+    const geo = await omJSON(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(city)}&count=1`);
+    if (!geo.results || geo.results.length === 0) {
+      const e = new Error(`City "${city}" not found`);
+      e.notFound = true;
+      throw e;
+    }
+    ({ name, admin1, country_code, latitude, longitude } = geo.results[0]);
   }
-  const { name, admin1, country_code, latitude, longitude } = geo.results[0];
 
   const weatherUrl =
     `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}` +
@@ -628,43 +650,109 @@ async function fetchDirect(city) {
   };
 }
 
-let loading = false;
-async function loadCity(city) {
-  if (loading) return;
-  loading = true;
+let reqId = 0;
+async function loadCity(city, coords = null) {
+  const myReq = ++reqId;
   document.body.style.cursor = "progress";
   try {
     let json = null;
 
-    // 1. Try our own backend first
-    try {
-      const res = await fetch(`${API_BASE}/api/weather?city=${encodeURIComponent(city)}`);
-      const body = await res.json().catch(() => ({}));
-      if (res.ok) json = body;
-      else if (res.status === 404) {
-        toast(body.error || "City not found.");
-        return;
+    // 1. City searches try our backend first (live location skips it)
+    if (!coords) {
+      try {
+        const res = await fetch(`${API_BASE}/api/weather?city=${encodeURIComponent(city)}`);
+        const body = await res.json().catch(() => ({}));
+        if (res.ok) json = body;
+        else if (res.status === 404) {
+          if (myReq === reqId) toast(body.error || "City not found.");
+          return;
+        }
+      } catch (err) {
+        console.warn("Backend unavailable, using direct fallback:", err);
       }
-    } catch (err) {
-      console.warn("Backend unavailable, using direct fallback:", err);
     }
 
-    // 2. Fallback: browser asks Open-Meteo directly
+    // 2. Straight from the browser (fallback, and always for live location)
     if (!json) {
       try {
-        json = await fetchDirect(city);
+        json = await fetchDirect(city, coords);
       } catch (err) {
         console.error(err);
-        toast(err.notFound ? err.message : "Could not load weather data. Please try again in a moment.");
+        if (myReq === reqId) toast(err.notFound ? err.message : "Could not load weather data. Please try again in a moment.");
         return;
       }
     }
 
+    if (myReq !== reqId) return; // a newer request took over
     render(json);
-    store.set("ww-city", city);
+    state.last = { city, coords };
+    if (!coords) store.set("ww-city", city);
   } finally {
-    loading = false;
-    document.body.style.cursor = "";
+    if (myReq === reqId) document.body.style.cursor = "";
+  }
+}
+
+/* ============================================================
+   Live location
+   ============================================================ */
+async function reverseGeocode(lat, lon) {
+  try {
+    const res = await fetch(
+      `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=en`
+    );
+    if (!res.ok) throw new Error(res.status);
+    const j = await res.json();
+    return {
+      name: j.city || j.locality || j.principalSubdivision || "Your location",
+      region: j.principalSubdivision || "",
+      country: j.countryCode || "",
+    };
+  } catch {
+    return { name: "Your location", region: "", country: "" };
+  }
+}
+
+function detectLocation(manual = false) {
+  if (!("geolocation" in navigator)) {
+    if (manual) toast("Your browser doesn't support location.");
+    return;
+  }
+  if (manual) toast("Detecting your location…");
+
+  navigator.geolocation.getCurrentPosition(
+    async (pos) => {
+      const latitude = +pos.coords.latitude.toFixed(4);
+      const longitude = +pos.coords.longitude.toFixed(4);
+      const place = await reverseGeocode(latitude, longitude);
+      if (!manual && state.userPicked) return; // user already searched a city
+      state.userPicked = false;
+      loadCity(place.name, { latitude, longitude, ...place });
+    },
+    (err) => {
+      const shown = state.data ? state.data.location.name : (store.get("ww-city") || "Kolkata");
+      if (err.code === 1) toast(`Location is blocked. Showing ${shown}. Search a city, or allow location in your browser settings.`);
+      else toast("Couldn't detect your location. Showing " + shown + ".");
+    },
+    { enableHighAccuracy: false, timeout: 10000, maximumAge: 10 * 60 * 1000 }
+  );
+}
+
+function setupLocationButton() {
+  const run = () => detectLocation(true);
+
+  const btn = $("#locateButton");
+  if (btn) btn.addEventListener("click", run);
+
+  const pill = $(".nav-location");
+  if (pill) {
+    pill.setAttribute("role", "button");
+    pill.tabIndex = 0;
+    pill.title = "Use my current location";
+    pill.style.cursor = "pointer";
+    pill.addEventListener("click", run);
+    pill.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); run(); }
+    });
   }
 }
 
@@ -681,6 +769,7 @@ function setupSearch() {
     loadCity(q);
     input.blur();
     form.classList.remove("mobile-search-open");
+     state.userPicked = true; // a manual search beats a late location result
   });
   $("#mobileSearchButton").addEventListener("click", () => {
     form.classList.toggle("mobile-search-open");
@@ -804,10 +893,11 @@ document.addEventListener("DOMContentLoaded", () => {
   setupAlert();
   setupChat();
   setupNav();
+  setupLocationButton();
 
   loadCity(store.get("ww-city") || "Kolkata");
+  detectLocation();  
+
   // refresh every 10 minutes
   setInterval(() => {
-    if (state.data) loadCity(store.get("ww-city") || state.data.location.name);
-  }, 10 * 60 * 1000);
-});
+    if (state.last) loadCity(state.last.city, state.last.coords);}, 10 * 60 * 1000);});
