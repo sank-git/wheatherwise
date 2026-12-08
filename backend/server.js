@@ -31,7 +31,7 @@ async function getJSON(url, attempts = 3) {
 }
 
 // Simple in-memory cache: same city is reused for 10 minutes
-const CACHE_MS = 10 * 60 * 1000;
+const CACHE_MS = 5 * 60 * 1000;
 const cache = new Map();
 
 // Health check

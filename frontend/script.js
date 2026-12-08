@@ -900,4 +900,4 @@ document.addEventListener("DOMContentLoaded", () => {
 
   // refresh every 10 minutes
   setInterval(() => {
-    if (state.last) loadCity(state.last.city, state.last.coords);}, 10 * 60 * 1000);});
+    if (state.last) loadCity(state.last.city, state.last.coords);}, 5 * 60 * 1000);});
